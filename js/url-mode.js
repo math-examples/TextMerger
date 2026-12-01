@@ -1,0 +1,72 @@
+/* ===== url-mode.js ===== */
+function renderUrlList() {
+  const el = document.getElementById('urlOrderList');
+  const hasFailed = urlData.some(u => !u.ok);
+  document.getElementById('retryFailedBtn').style.display = hasFailed ? 'inline-block' : 'none';
+  el.innerHTML = urlData.map((u, i) => {
+    const displayBin = getDisplayBinary(u);
+    const isOverridden = u.overrideBinary !== undefined;
+    return `
+<div class="file-item" data-idx="${i}">
+<div class="file-controls">
+<span class="drag-handle" title="Drag to reorder" draggable="true">⠿</span>
+<button class="order-btn" data-move="up" data-idx="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
+<button class="order-btn" data-move="down" data-idx="${i}" ${i === urlData.length - 1 ? 'disabled' : ''}>↓</button>
+<input type="checkbox" class="file-checkbox url-cb" data-idx="${i}" ${u.checked ? 'checked' : ''}>
+</div>
+<span class="file-path">${u.original}</span>
+<div class="file-meta">
+<span class="file-size">${fmtSize(u.size)}</span>
+<span class="badge ${displayBin ? 'badge-bin' : u.fromCache ? 'badge-cached' : 'badge-text'} ${isOverridden ? 'overridden' : ''}" title="Click to toggle TXT/BIN" onclick="toggleBinaryOverride('url',${i})">${displayBin ? 'BIN' : 'TXT'}${isOverridden ? '★' : ''}</span>
+</div>
+</div>`;
+  }).join('');
+  enableDragSort(el, (from, to) => { const m = urlData.splice(from, 1)[0]; urlData.splice(to, 0, m); renderUrlList(); });
+  el.querySelectorAll('.url-cb').forEach(cb => cb.onchange = () => { urlData[parseInt(cb.dataset.idx)].checked = cb.checked; });
+}
+
+function buildUrlMerge() {
+  const mode = document.getElementById('urlBinaryMode').value;
+  mergedText = ''; let ok = 0, fail = 0; const logEntries = [];
+  urlData.filter(u => u.checked).forEach(u => {
+    const displayBin = getDisplayBinary(u);
+    if (!u.ok) { mergedText += `\n\n/* ===== ${u.original} ===== */\n/* FAILED: ${u.error} */\n`; fail++; logEntries.push({ path: u.original, ok: false, size: u.size, error: u.error, isBinary: displayBin }); }
+    else if (displayBin) { mergedText += binEntry(u.original, u.size, u.mime, u.content, mode); ok++; logEntries.push({ path: u.original, ok: true, size: u.size, mime: u.mime, isBinary: true }); }
+    else { mergedText += `\n\n/* ===== ${u.original} ===== */\n\n${u.content}`; ok++; logEntries.push({ path: u.original, ok: true, size: u.size, mime: u.mime, isBinary: false }); }
+  });
+  preview.textContent = mergedText;
+  document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
+  generateLog(logEntries, 'URL List');
+  showStatus(`✅ ${ok} merged, ❌ ${fail} failed`, fail ? 'error' : 'success');
+}
+
+document.getElementById('mergeUrlsBtn').onclick = async () => {
+  clearStatus();
+  const inputs = document.getElementById('urls').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!inputs.length) return showStatus('Enter URLs', 'error');
+  const mode = document.getElementById('urlBinaryMode').value;
+  urlData = inputs.map(u => {
+    const raw = toRaw(u);
+    if (fetchCache.has(raw)) { const cached = fetchCache.get(raw); if (cached.ok) return { original: u, raw, ...cached, fromCache: true, checked: true, overrideBinary: undefined }; }
+    return { original: u, raw, ok: false, isBinary: false, size: 0, mime: '', content: null, checked: true, fromCache: false, overrideBinary: undefined };
+  });
+  const needFetch = urlData.filter(u => !u.fromCache);
+  if (needFetch.length === 0) { document.getElementById('urlListSection').style.display = 'block'; renderUrlList(); buildUrlMerge(); showStatus(`✅ All ${urlData.length} files from cache, merged instantly`, 'success'); return; }
+  const progBar = document.getElementById('urlFetchProgress'), progFill = document.getElementById('urlFetchProgressFill'), progText = document.getElementById('urlFetchProgressText');
+  progBar.style.display = 'block'; progFill.style.width = '0%'; preview.textContent = 'Loading…';
+  showStatus(`Fetching ${needFetch.length} new, ${urlData.length - needFetch.length} cached…`, 'loading');
+  let fetched = 0;
+  for (let i = 0; i < urlData.length; i++) {
+    const u = urlData[i]; if (u.fromCache) continue;
+    Object.assign(u, await fetchWithCache(u.raw, { original: u.original, mode, forceText: u.overrideBinary === false, forceBinary: u.overrideBinary === true }));
+    fetched++; progFill.style.width = `${(fetched / needFetch.length) * 100}%`; progText.textContent = `Fetching ${fetched} / ${needFetch.length}…`;
+  }
+  progBar.style.display = 'none'; progText.textContent = '';
+  document.getElementById('urlListSection').style.display = 'block'; renderUrlList(); buildUrlMerge();
+  const okc = urlData.filter(u => u.ok).length;
+  showStatus(`✅ ${okc}/${urlData.length} ready (${fetched} fetched, ${urlData.length - fetched} cached), ❌ ${urlData.length - okc} failed`, okc === urlData.length ? 'success' : 'error');
+};
+
+document.getElementById('retryFailedBtn').onclick = async () => { urlData.filter(u => !u.ok).forEach(u => fetchCache.delete(u.raw)); document.getElementById('mergeUrlsBtn').click(); };
+document.getElementById('remixUrlBtn').onclick = buildUrlMerge;
+document.getElementById('urlBinaryMode').onchange = () => { if (urlData.length) buildUrlMerge(); };
