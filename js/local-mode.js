@@ -75,7 +75,10 @@ function renderLocal() {
 
 function updateLocalCount() { const c = localFiles.filter(f => f.checked).length; document.getElementById('localFileCount').textContent = `${c}/${localFiles.length}`; document.getElementById('localMergeCount').textContent = `${c} selected`; }
 
-document.getElementById('localSortBy').onchange = e => { const v = e.target.value; if (v === 'custom') return; localFiles.sort((a, b) => v.includes('asc') ? a.name.localeCompare(b.name) : b.name.localeCompare(b.name)); renderLocal(); };
+document.getElementById('localSortBy').onchange = e => {
+  sortFileList(localFiles, e.target.value, 'name');
+  renderLocal();
+};
 document.getElementById('localSelAll').onclick = () => { localFiles.forEach(f => f.checked = true); renderLocal(); };
 document.getElementById('localSelNone').onclick = () => { localFiles.forEach(f => f.checked = false); renderLocal(); };
 document.getElementById('localSelText').onclick = () => { localFiles.forEach(f => f.checked = !getDisplayBinary(f)); renderLocal(); };

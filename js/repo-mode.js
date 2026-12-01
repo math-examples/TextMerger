@@ -56,9 +56,7 @@ document.getElementById('loadRepoBtn').onclick = async () => {
 };
 
 document.getElementById('repoSortBy').onchange = e => {
-  const v = e.target.value;
-  if (v === 'custom') return;
-  repoFiles.sort((a, b) => v.includes('asc') ? a.path.localeCompare(b.path) : b.path.localeCompare(a.path));
+  sortFileList(repoFiles, e.target.value, 'path');
   renderRepoList();
 };
 

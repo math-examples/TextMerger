@@ -28,11 +28,20 @@ function toggleBinaryOverride(source, idx) {
   if (!f) return;
   const current = getDisplayBinary(f);
   f.overrideBinary = !current;
-  if (f.raw) {
-    fetchCache.delete(f.raw);
-    f.fromCache = false;
+
+  if (source === 'local') {
+    // Local files don't use fetchCache — reset ok so merge re-reads the file
     f.ok = false;
+    f.content = null;
+  } else {
+    // URL/Repo files: clear fetch cache so next merge re-fetches with new override
+    if (f.raw) {
+      fetchCache.delete(f.raw);
+      f.fromCache = false;
+      f.ok = false;
+    }
   }
+
   if (source === 'url') renderUrlList();
   else if (source === 'repo') renderRepoList();
   else if (source === 'local') renderLocal();
@@ -199,5 +208,16 @@ function enableDragSort(container, onReorder) {
       handle.ondragend = () => { item.classList.remove('dragging'); dragIdx = null; };
     }
     item.querySelectorAll('.order-btn').forEach(btn => { btn.onclick = () => onReorder(parseInt(btn.dataset.idx), btn.dataset.move === 'up' ? parseInt(btn.dataset.idx) - 1 : parseInt(btn.dataset.idx) + 1); });
+  });
+}
+function sortFileList(list, value, nameKey) {
+  if (value === 'custom') return;
+  list.sort((a, b) => {
+    switch (value) {
+      case 'name-asc':  return a[nameKey].localeCompare(b[nameKey]);
+      case 'name-desc': return b[nameKey].localeCompare(a[nameKey]);
+      case 'size-asc':  return (a.size || 0) - (b.size || 0);
+      case 'size-desc': return (b.size || 0) - (a.size || 0);
+    }
   });
 }
