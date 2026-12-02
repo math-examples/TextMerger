@@ -10,7 +10,20 @@ const fetchCache = new Map();
 let currentLog = '', mergedText = '';
 let repoFiles = [], localFiles = [], urlData = [];
 let repoMeta = { owner: '', repo: '', ref: '', archiveRef: '' };
-
+function debounce(fn, delay = 300) {
+  let timer = null;
+  return function (...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), delay);
+  };
+}
+function getSeparatorMode() { return document.getElementById('separatorMode').value; }
+function getCustomSeparator(path) {
+let tpl = document.getElementById('customSeparator').value || '--- {path} ---';
+tpl = tpl.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+return tpl.replace(/\{path\}/g, path);
+}
+function shouldIncludeHeaders() { return getSeparatorMode() === 'headers'; } // backward compat
 document.getElementById('repoUrl').addEventListener('input', () => {
   repoMeta = { owner: '', repo: '', ref: '', archiveRef: '' };
 });
@@ -183,7 +196,12 @@ async function copyToClipboard(text) {
 function generateLog(entries, source) {
   const ts = new Date().toISOString().replace('T', ' ').slice(0, 19);
   const ok = entries.filter(e => e.ok), fail = entries.filter(e => !e.ok);
-  let log = `=== MERGE LOG ===\nTimestamp : ${ts}\nSource    : ${source}\nTotal     : ${entries.length}\nMerged    : ${ok.length}\nFailed    : ${fail.length}\nOutput    : ${document.getElementById('filename').value}\n`;
+  const sep = getSeparatorMode();
+  const sepDetail = sep === 'custom' 
+    ? `custom ("${document.getElementById('customSeparator').value || '--- {path} ---'}")`
+    : sep;
+  
+  let log = `=== MERGE LOG ===\nTimestamp : ${ts}\nSource    : ${source}\nTotal     : ${entries.length}\nMerged    : ${ok.length}\nFailed    : ${fail.length}\nOutput    : ${document.getElementById('filename').value}\nSeparator : ${sepDetail}\n`;
   log += `\n--- SUCCESSFULLY MERGED (${ok.length}) ---\n`;
   ok.forEach((e, i) => { log += `  ${i + 1}. ${e.path}\n     Size: ${fmtSize(e.size)} | Type: ${e.isBinary ? 'BINARY' : 'TEXT'}\n`; });
   log += `\n--- FAILED (${fail.length}) ---\n`;

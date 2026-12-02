@@ -1,5 +1,5 @@
 /* ===== local-mode.js ===== */
-const dz = document.getElementById('dropZone'); let dc = 0;
+const dz = document.getElementById('dropZone'); let dc = 0;let lastZipName = '';
 dz.ondragenter = e => { e.preventDefault(); dc++; dz.classList.add('dragover'); };
 dz.ondragover = e => e.preventDefault();
 dz.ondragleave = () => { dc--; if (!dc) dz.classList.remove('dragover'); };
@@ -16,10 +16,12 @@ async function handleLocalFiles(files) {
 }
 
 async function extractZipAndAdd(zipFile) {
-  try {
+    if (document.getElementById('clearBeforeZip')?.checked) localFiles = [];
+    try {
     const JSZip = await loadJSZip();
     const pb = document.getElementById('zipExtractProgress'), pf = document.getElementById('zipExtractProgressFill');
     pb.style.display = 'block'; pf.style.width = '10%'; showStatus(`📦 Extracting ${zipFile.name}…`, 'loading');
+    lastZipName = zipFile.name;
     const zipBuf = await zipFile.arrayBuffer();
     pf.style.width = '30%';
     const zip = await JSZip.loadAsync(zipBuf);
@@ -89,20 +91,49 @@ document.getElementById('mergeLocalBtn').onclick = async () => {
   const sel = localFiles.filter(f => f.checked);
   if (!sel.length) return showStatus('Select files', 'error');
   const mode = document.getElementById('localBinaryMode').value;
+  const sep = getSeparatorMode();
   preview.textContent = 'Reading…'; showStatus(`Reading ${sel.length}…`, 'loading');
   mergedText = ''; let ok = 0, fail = 0; const logEntries = [];
   for (const f of sel) {
     const displayBin = getDisplayBinary(f);
     try {
       if (displayBin) {
-        if (mode === 'skip') { mergedText += `\n\n/* ===== ${f.name} — SKIPPED ===== */\n`; ok++; logEntries.push({ path: f.name, ok: true, size: f.size, isBinary: true }); }
-        else if (mode === 'stub') { mergedText += `\n\n/* ===== ${f.name} (BINARY — skipped, ${fmtSize(f.size)}) ===== */\n/* [Not included] */\n`; ok++; logEntries.push({ path: f.name, ok: true, size: f.size, isBinary: true }); }
-        else { const b64 = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result.split(',')[1]); rd.readAsDataURL(f.file); }); mergedText += `\n\n/* ===== ${f.name} (BINARY, base64, ${fmtSize(f.size)}) ===== */\n${wrapB64(b64)}\n`; ok++; logEntries.push({ path: f.name, ok: true, size: f.size, mime: mimeOf(f.name), isBinary: true }); }
-      } else { mergedText += `\n\n/* ===== ${f.name} ===== */\n\n${await f.file.text()}`; ok++; logEntries.push({ path: f.name, ok: true, size: f.size, mime: mimeOf(f.name), isBinary: false }); }
-    } catch (e) { mergedText += `\n\n/* ===== ${f.name} ===== */\n/* FAILED: ${e.message} */\n`; fail++; logEntries.push({ path: f.name, ok: false, size: f.size, error: e.message, isBinary: displayBin }); }
+        if (sep === 'headers') {
+          if (mode === 'skip') mergedText += `\n\n/* ===== ${f.name} — SKIPPED ===== */\n`;
+          else if (mode === 'stub') mergedText += `\n\n/* ===== ${f.name} (BINARY — skipped, ${fmtSize(f.size)}) ===== */\n/* [Not included] */\n`;
+          else { const b64 = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result.split(',')[1]); rd.readAsDataURL(f.file); }); mergedText += `\n\n/* ===== ${f.name} (BINARY, base64, ${fmtSize(f.size)}) ===== */\n${wrapB64(b64)}\n`; }
+        } else if (sep === 'custom' && mode === 'base64') {
+          const b64 = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result.split(',')[1]); rd.readAsDataURL(f.file); });
+          mergedText += getCustomSeparator(f.name) + b64;
+        } else if (sep === 'newline' && mode === 'base64') {
+          const b64 = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result.split(',')[1]); rd.readAsDataURL(f.file); });
+          mergedText += '\n' + b64;
+        } else if (sep === 'none' && mode === 'base64') {
+          const b64 = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result.split(',')[1]); rd.readAsDataURL(f.file); });
+          mergedText += b64;
+        }
+        ok++; logEntries.push({ path: f.name, ok: true, size: f.size, isBinary: true });
+      } else {
+        const text = await f.file.text();
+        if (sep === 'headers') mergedText += `\n\n/* ===== ${f.name} ===== */\n\n${text}`;
+        else if (sep === 'custom') mergedText += getCustomSeparator(f.name) + text;
+        else if (sep === 'newline') mergedText += '\n' + text;
+        else mergedText += text;
+        ok++; logEntries.push({ path: f.name, ok: true, size: f.size, mime: mimeOf(f.name), isBinary: false });
+      }
+    } catch (e) {
+      if (sep === 'headers') mergedText += `\n\n/* ===== ${f.name} ===== */\n/* FAILED: ${e.message} */\n`;
+      else if (sep === 'custom') mergedText += getCustomSeparator(f.name) + `[FAILED: ${e.message}]\n`;
+      else if (sep === 'newline') mergedText += `\n[FAILED: ${e.message}]`;
+      else mergedText += `[FAILED: ${e.message}]`;
+      fail++; logEntries.push({ path: f.name, ok: false, size: f.size, error: e.message, isBinary: displayBin });
+    }
   }
   preview.textContent = mergedText;
   document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
-  generateLog(logEntries, 'Local Files / Zip Extract');
+  generateLog(logEntries, lastZipName ? `Local ZIP: ${lastZipName}` : 'Local Files');
   showStatus(`✅ ${ok} merged, ❌ ${fail} failed`, fail ? 'error' : 'success');
+  document.getElementById('mergeLocalBtn').dataset.merged = 'true';
 };
+
+window._remergeLocal = () => { if (localFiles.length && document.getElementById('mergeLocalBtn').dataset.merged) document.getElementById('mergeLocalBtn').click(); };

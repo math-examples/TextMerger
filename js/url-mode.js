@@ -27,12 +27,32 @@ function renderUrlList() {
 
 function buildUrlMerge() {
   const mode = document.getElementById('urlBinaryMode').value;
+  const sep = getSeparatorMode();
   mergedText = ''; let ok = 0, fail = 0; const logEntries = [];
   urlData.filter(u => u.checked).forEach(u => {
     const displayBin = getDisplayBinary(u);
-    if (!u.ok) { mergedText += `\n\n/* ===== ${u.original} ===== */\n/* FAILED: ${u.error} */\n`; fail++; logEntries.push({ path: u.original, ok: false, size: u.size, error: u.error, isBinary: displayBin }); }
-    else if (displayBin) { mergedText += binEntry(u.original, u.size, u.mime, u.content, mode); ok++; logEntries.push({ path: u.original, ok: true, size: u.size, mime: u.mime, isBinary: true }); }
-    else { mergedText += `\n\n/* ===== ${u.original} ===== */\n\n${u.content}`; ok++; logEntries.push({ path: u.original, ok: true, size: u.size, mime: u.mime, isBinary: false }); }
+    if (!u.ok) {
+      if (sep === 'headers') mergedText += `\n\n/* ===== ${u.original} ===== */\n/* FAILED: ${u.error} */\n`;
+      else if (sep === 'custom') mergedText += getCustomSeparator(u.original) + `[FAILED: ${u.error}]\n`;
+      else if (sep === 'newline') mergedText += `\n[FAILED: ${u.error}]`;
+      else mergedText += `[FAILED: ${u.error}]`;
+      fail++;
+      logEntries.push({ path: u.original, ok: false, size: u.size, error: u.error, isBinary: displayBin });
+    } else if (displayBin) {
+      if (sep === 'headers') mergedText += binEntry(u.original, u.size, u.mime, u.content, mode);
+      else if (sep === 'custom' && mode === 'base64') mergedText += getCustomSeparator(u.original) + (u.content || '');
+      else if (sep === 'newline' && mode === 'base64') mergedText += '\n' + (u.content || '');
+      else if (sep === 'none' && mode === 'base64') mergedText += u.content || '';
+      ok++;
+      logEntries.push({ path: u.original, ok: true, size: u.size, mime: u.mime, isBinary: true });
+    } else {
+      if (sep === 'headers') mergedText += `\n\n/* ===== ${u.original} ===== */\n\n${u.content}`;
+      else if (sep === 'custom') mergedText += getCustomSeparator(u.original) + (u.content || '');
+      else if (sep === 'newline') mergedText += '\n' + (u.content || '');
+      else mergedText += u.content || '';
+      ok++;
+      logEntries.push({ path: u.original, ok: true, size: u.size, mime: u.mime, isBinary: false });
+    }
   });
   preview.textContent = mergedText;
   document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);

@@ -88,49 +88,62 @@ document.getElementById('mergeRepoBtn').onclick = async () => {
   const sel = repoFiles.filter(f => f.checked);
   if (!sel.length) return showStatus('Select files', 'error');
   const mode = document.getElementById('repoBinaryMode').value;
+  const sep = getSeparatorMode();
   preview.textContent = 'Loading…';
   let needFetch = 0;
   sel.forEach(f => {
     if (fetchCache.has(f.raw)) { const cached = fetchCache.get(f.raw); if (cached.ok) Object.assign(f, cached, { fromCache: true }); else needFetch++; }
     else needFetch++;
   });
+  const appendFile = (f) => {
+    const displayBin = getDisplayBinary(f);
+    if (sep === 'headers') {
+      if (displayBin) mergedText += binEntry(f.path, f.size, mimeOf(f.path), f.content, mode);
+      else mergedText += `\n\n/* ===== ${f.path} ===== */\n\n${f.content}`;
+    } else if (sep === 'custom') {
+      if (displayBin && mode === 'base64') mergedText += getCustomSeparator(f.path) + (f.content || '');
+      else if (!displayBin) mergedText += getCustomSeparator(f.path) + (f.content || '');
+    } else if (sep === 'newline') {
+      if (displayBin && mode === 'base64') mergedText += '\n' + (f.content || '');
+      else if (!displayBin) mergedText += '\n' + (f.content || '');
+    } else {
+      if (displayBin && mode === 'base64') mergedText += f.content || '';
+      else if (!displayBin) mergedText += f.content || '';
+    }
+  };
   if (needFetch === 0) {
     mergedText = ''; let ok = 0; const logEntries = [];
-    for (const f of sel) {
-      const displayBin = getDisplayBinary(f);
-      if (displayBin) mergedText += binEntry(f.path, f.size, mimeOf(f.path), f.content, mode); else mergedText += `\n\n/* ===== ${f.path} ===== */\n\n${f.content}`;
-      ok++; logEntries.push({ path: f.path, ok: true, size: f.size, mime: mimeOf(f.path), isBinary: displayBin });
-    }
+    for (const f of sel) { appendFile(f); ok++; logEntries.push({ path: f.path, ok: true, size: f.size, mime: mimeOf(f.path), isBinary: getDisplayBinary(f) }); }
     preview.textContent = mergedText;
     document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
-    generateLog(logEntries, 'GitHub Repo: ' + document.getElementById('repoUrl').value);
+    generateLog(logEntries, `GitHub Repo: ${repoMeta.owner}/${repoMeta.repo}${repoMeta.ref ? ` (${repoMeta.ref})` : ''}`);
     showStatus(`✅ All ${sel.length} files from cache, merged instantly`, 'success');
-    renderRepoList(); return;
+    renderRepoList(); document.getElementById('mergeRepoBtn').dataset.merged = 'true'; return;
   }
   const progBar = document.getElementById('repoFetchProgress'), progFill = document.getElementById('repoFetchProgressFill'), progText = document.getElementById('repoFetchProgressText');
   progBar.style.display = 'block'; progFill.style.width = '0%'; showStatus(`Fetching ${needFetch} files…`, 'loading');
   mergedText = ''; let ok = 0, fail = 0; const logEntries = []; let fetched = 0;
   for (let i = 0; i < sel.length; i++) {
     const f = sel[i];
-    if (f.fromCache) {
-      const displayBin = getDisplayBinary(f);
-      if (displayBin) mergedText += binEntry(f.path, f.size, mimeOf(f.path), f.content, mode); else mergedText += `\n\n/* ===== ${f.path} ===== */\n\n${f.content}`;
-      ok++; logEntries.push({ path: f.path, ok: true, size: f.size, mime: mimeOf(f.path), isBinary: displayBin }); continue;
-    }
+    if (f.fromCache) { appendFile(f); ok++; logEntries.push({ path: f.path, ok: true, size: f.size, mime: mimeOf(f.path), isBinary: getDisplayBinary(f) }); continue; }
     try {
       Object.assign(f, await fetchWithCache(f.raw, { path: f.path, mode, forceText: f.overrideBinary === false, forceBinary: f.overrideBinary === true }));
-      const displayBin = getDisplayBinary(f);
-      if (displayBin) mergedText += binEntry(f.path, f.size, mimeOf(f.path), f.content, mode); else mergedText += `\n\n/* ===== ${f.path} ===== */\n\n${f.content}`;
-      ok++; logEntries.push({ path: f.path, ok: true, size: f.size, mime: mimeOf(f.path), isBinary: displayBin });
+      appendFile(f); ok++; logEntries.push({ path: f.path, ok: true, size: f.size, mime: mimeOf(f.path), isBinary: getDisplayBinary(f) });
     } catch (e) {
-      mergedText += `\n\n/* ===== ${f.path} ===== */\n/* FAILED: ${e.message} */\n`; fail++; logEntries.push({ path: f.path, ok: false, size: f.size, error: e.message, isBinary: getDisplayBinary(f) });
+      if (sep === 'headers') mergedText += `\n\n/* ===== ${f.path} ===== */\n/* FAILED: ${e.message} */\n`;
+      else if (sep === 'custom') mergedText += getCustomSeparator(f.path) + `[FAILED: ${e.message}]\n`;
+      else if (sep === 'newline') mergedText += `\n[FAILED: ${e.message}]`;
+      else mergedText += `[FAILED: ${e.message}]`;
+      fail++; logEntries.push({ path: f.path, ok: false, size: f.size, error: e.message, isBinary: getDisplayBinary(f) });
     }
     fetched++; progFill.style.width = `${(fetched / needFetch) * 100}%`; progText.textContent = `Fetching ${fetched} / ${needFetch} — ${f.path.split('/').pop()}`;
   }
   progBar.style.display = 'none'; progText.textContent = '';
   preview.textContent = mergedText;
   document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
-  generateLog(logEntries, 'GitHub Repo: ' + document.getElementById('repoUrl').value);
+  generateLog(logEntries, `GitHub Repo: ${repoMeta.owner}/${repoMeta.repo}${repoMeta.ref ? ` (${repoMeta.ref})` : ''}`);
   showStatus(`✅ ${ok} merged (${fetched} fetched, ${sel.length - fetched} cached), ❌ ${fail} failed`, fail ? 'error' : 'success');
-  renderRepoList();
+  renderRepoList(); document.getElementById('mergeRepoBtn').dataset.merged = 'true';
 };
+
+window._remergeRepo = () => { if (repoFiles.length && document.getElementById('mergeRepoBtn').dataset.merged) document.getElementById('mergeRepoBtn').click(); };

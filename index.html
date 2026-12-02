@@ -3,13 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Merge Files — URLs, GitHub Repos & Local</title>
+<title>TextMerger — Merge text files into one</title>
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <div class="container">
 <textarea id="hiddenCopyArea" readonly style="position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;"></textarea>
-<h1>📎 Merge Files — URLs, GitHub Repos & Local</h1>
+<h1>📎 TextMerger <span style="font-size:0.9rem;font-weight:400;color:#666">— Merge text files into one</span></h1>
+<meta name="description" content="TextMerger — Combine multiple text files, code, and binary (encoded) into a single text file for LLM context.">
 <div class="mode-tabs">
   <div class="mode-tab active" data-mode="urls">🔗 URL List</div>
   <div class="mode-tab" data-mode="repo">📁 GitHub Repo</div>
@@ -97,6 +98,10 @@
     <input type="file" id="fileInput" multiple style="display:none">
     <button type="button" class="secondary" onclick="document.getElementById('fileInput').click()">Choose Files</button>
     <div class="hint" style="margin-top:0.5rem;">You can also upload a <b>.zip</b> downloaded from GitHub — it will be extracted automatically.</div>
+<label class="hint" style="margin-top:0.25rem;display:flex;align-items:center;gap:0.35rem;cursor:pointer;user-select:none;">
+  <input type="checkbox" id="clearBeforeZip" checked style="margin:0;accent-color:var(--accent,#007aff);">
+  <span style="font-weight:400;">Clear list before extracting zip</span>
+</label>
   </div>
   <div class="binary-mode-row"><label>Binary:</label>
     <select id="localBinaryMode">
@@ -130,10 +135,25 @@
 
 <div class="status" id="status"></div>
 <div class="row"><label>Output Filename</label><input type="text" id="filename" value="merged.txt"></div>
+<div class="row">
+  <label style="display:inline-flex;align-items:center;gap:0.4rem;font-weight:500">
+    File separators:
+    <select id="separatorMode" style="padding:0.3rem;border-radius:4px;border:1px solid #ccc;font-size:0.82rem;font-family:inherit">
+      <option value="headers" selected>Header comments (/* === path === */)</option>
+      <option value="newline">Single newline (\n)</option>
+      <option value="none">None (raw concatenation)</option>
+      <option value="custom">Custom…</option>
+    </select>
+  </label>
+  <div class="hint">Controls what (if anything) is inserted between merged files</div>
+</div>
+<div class="row" id="customSeparatorRow" style="display:none">
+  <label>Custom separator <span class="hint" style="display:inline;margin:0">(use <code>{path}</code> for file path, or leave out for static text)</span></label>
+  <input type="text" id="customSeparator" placeholder="--- {path} ---  (use \n for newline)" value="--- {path} ---">
+</div>
+<div class="row"><button id="copyBtn">📋 Copy</button><button id="downloadBtn">💾 Download</button><button id="saveLogBtn" style="display:none">📋 Save Log</button><span class="hint" id="outputSize"></span></div>
 <h2>Preview</h2>
 <pre id="preview">Merged content will appear here…</pre>
-<div class="row"><button id="copyBtn">📋 Copy</button><button id="downloadBtn">💾 Download</button><button id="saveLogBtn" style="display:none">📋 Save Log</button><span class="hint" id="outputSize"></span></div>
-
 <div class="log-section" id="logSection">
   <h2>📋 Merge Log</h2>
   <pre id="logPreview"></pre>
