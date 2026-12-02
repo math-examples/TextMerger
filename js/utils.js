@@ -2,14 +2,13 @@
 const MAX_EXTRACT_SIZE = 2 * 1024 * 1024;
 const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tar|tgz|rar|7z|woff2?|ttf|eot|otf|mp3|mp4|webm|wasm|so|dll|exe|bin|lock|min\.js|min\.css|map)$/i;
 const BINARY_DIRS = /(^|\/)(node_modules|\.git|dist|build|\.next|coverage|vendor|\.idea|\.vscode)(\/|$)/i;
-
 const statusEl = document.getElementById('status');
 const preview = document.getElementById('preview');
 const fetchCache = new Map();
-
 let currentLog = '', mergedText = '';
 let repoFiles = [], localFiles = [], urlData = [];
 let repoMeta = { owner: '', repo: '', ref: '', archiveRef: '' };
+
 function debounce(fn, delay = 300) {
   let timer = null;
   return function (...args) {
@@ -17,13 +16,17 @@ function debounce(fn, delay = 300) {
     timer = setTimeout(() => fn.apply(this, args), delay);
   };
 }
+
 function getSeparatorMode() { return document.getElementById('separatorMode').value; }
+
 function getCustomSeparator(path) {
-let tpl = document.getElementById('customSeparator').value || '--- {path} ---';
-tpl = tpl.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-return tpl.replace(/\{path\}/g, path);
+  let tpl = document.getElementById('customSeparator').value || '--- {path} ---';
+  tpl = tpl.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+  return tpl.replace(/\{path\}/g, path);
 }
-function shouldIncludeHeaders() { return getSeparatorMode() === 'headers'; } // backward compat
+
+function shouldIncludeHeaders() { return getSeparatorMode() === 'headers'; }
+
 document.getElementById('repoUrl').addEventListener('input', () => {
   repoMeta = { owner: '', repo: '', ref: '', archiveRef: '' };
 });
@@ -41,20 +44,16 @@ function toggleBinaryOverride(source, idx) {
   if (!f) return;
   const current = getDisplayBinary(f);
   f.overrideBinary = !current;
-
   if (source === 'local') {
-    // Local files don't use fetchCache — reset ok so merge re-reads the file
     f.ok = false;
     f.content = null;
   } else {
-    // URL/Repo files: clear fetch cache so next merge re-fetches with new override
     if (f.raw) {
       fetchCache.delete(f.raw);
       f.fromCache = false;
       f.ok = false;
     }
   }
-
   if (source === 'url') renderUrlList();
   else if (source === 'repo') renderRepoList();
   else if (source === 'local') renderLocal();
@@ -126,7 +125,7 @@ function isContentBinary(buffer) {
 function loadJSZip() {
   return new Promise((resolve, reject) => {
     if (window.JSZip) { resolve(window.JSZip); return; }
-    showStatus('📦 Loading zip support (JSZip)...', 'loading');
+    showStatus(t('status.loadingZip'), 'loading');
     const script = document.createElement('script');
     script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
     script.onload = () => { clearStatus(); resolve(window.JSZip); };
@@ -135,7 +134,12 @@ function loadJSZip() {
   });
 }
 
-function showStatus(m, t) { statusEl.innerHTML = m; statusEl.className = 'status ' + t; statusEl.style.display = 'block'; }
+function showStatus(m, t) {
+    statusEl.innerHTML = m;
+    statusEl.className = 'status ' + t;
+    statusEl.style.display = 'block';
+}
+
 function clearStatus() { statusEl.style.display = 'none'; }
 
 function fmtSize(b) {
@@ -182,7 +186,7 @@ function binEntry(path, size, mime, b64, mode) {
 async function copyToClipboard(text) {
   if (!text) return;
   if (navigator.clipboard && window.isSecureContext) {
-    try { await navigator.clipboard.writeText(text); showStatus('📋 Copied to clipboard', 'success'); return; } catch (_) { }
+    try { await navigator.clipboard.writeText(text); showStatus(t('status.copied'), 'success'); return; } catch (_) { }
   }
   const ta = document.getElementById('hiddenCopyArea'); ta.value = text;
   const sx = window.scrollX, sy = window.scrollY;
@@ -190,17 +194,16 @@ async function copyToClipboard(text) {
   let ok = false;
   try { ok = document.execCommand('copy'); } catch (_) { }
   window.scrollTo(sx, sy); ta.blur(); ta.value = '';
-  showStatus(ok ? '📋 Copied to clipboard' : '❌ Copy failed — please copy manually', ok ? 'success' : 'error');
+  showStatus(ok ? t('status.copied') : t('status.copyFailed'), ok ? 'success' : 'error');
 }
 
 function generateLog(entries, source) {
   const ts = new Date().toISOString().replace('T', ' ').slice(0, 19);
   const ok = entries.filter(e => e.ok), fail = entries.filter(e => !e.ok);
   const sep = getSeparatorMode();
-  const sepDetail = sep === 'custom' 
+  const sepDetail = sep === 'custom'
     ? `custom ("${document.getElementById('customSeparator').value || '--- {path} ---'}")`
     : sep;
-  
   let log = `=== MERGE LOG ===\nTimestamp : ${ts}\nSource    : ${source}\nTotal     : ${entries.length}\nMerged    : ${ok.length}\nFailed    : ${fail.length}\nOutput    : ${document.getElementById('filename').value}\nSeparator : ${sepDetail}\n`;
   log += `\n--- SUCCESSFULLY MERGED (${ok.length}) ---\n`;
   ok.forEach((e, i) => { log += `  ${i + 1}. ${e.path}\n     Size: ${fmtSize(e.size)} | Type: ${e.isBinary ? 'BINARY' : 'TEXT'}\n`; });
@@ -228,14 +231,20 @@ function enableDragSort(container, onReorder) {
     item.querySelectorAll('.order-btn').forEach(btn => { btn.onclick = () => onReorder(parseInt(btn.dataset.idx), btn.dataset.move === 'up' ? parseInt(btn.dataset.idx) - 1 : parseInt(btn.dataset.idx) + 1); });
   });
 }
+
 function sortFileList(list, value, nameKey) {
   if (value === 'custom') return;
   list.sort((a, b) => {
     switch (value) {
-      case 'name-asc':  return a[nameKey].localeCompare(b[nameKey]);
+      case 'name-asc': return a[nameKey].localeCompare(b[nameKey]);
       case 'name-desc': return b[nameKey].localeCompare(a[nameKey]);
-      case 'size-asc':  return (a.size || 0) - (b.size || 0);
+      case 'size-asc': return (a.size || 0) - (b.size || 0);
       case 'size-desc': return (b.size || 0) - (a.size || 0);
     }
   });
 }
+
+// Apply language on load
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof applyLang === 'function') applyLang();
+});

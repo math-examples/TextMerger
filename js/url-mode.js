@@ -57,13 +57,13 @@ function buildUrlMerge() {
   preview.textContent = mergedText;
   document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
   generateLog(logEntries, 'URL List');
-  showStatus(`✅ ${ok} merged, ❌ ${fail} failed`, fail ? 'error' : 'success');
+  showStatus(t('status.merged', { ok, fail }), fail ? 'error' : 'success');
 }
 
 document.getElementById('mergeUrlsBtn').onclick = async () => {
   clearStatus();
   const inputs = document.getElementById('urls').value.split('\n').map(s => s.trim()).filter(Boolean);
-  if (!inputs.length) return showStatus('Enter URLs', 'error');
+  if (!inputs.length) return showStatus(t('status.enterUrls'), 'error');
   const mode = document.getElementById('urlBinaryMode').value;
   urlData = inputs.map(u => {
     const raw = toRaw(u);
@@ -71,20 +71,20 @@ document.getElementById('mergeUrlsBtn').onclick = async () => {
     return { original: u, raw, ok: false, isBinary: false, size: 0, mime: '', content: null, checked: true, fromCache: false, overrideBinary: undefined };
   });
   const needFetch = urlData.filter(u => !u.fromCache);
-  if (needFetch.length === 0) { document.getElementById('urlListSection').style.display = 'block'; renderUrlList(); buildUrlMerge(); showStatus(`✅ All ${urlData.length} files from cache, merged instantly`, 'success'); return; }
+  if (needFetch.length === 0) { document.getElementById('urlListSection').style.display = 'block'; renderUrlList(); buildUrlMerge(); showStatus(t('status.allCached', { count: urlData.length }), 'success'); return; }
   const progBar = document.getElementById('urlFetchProgress'), progFill = document.getElementById('urlFetchProgressFill'), progText = document.getElementById('urlFetchProgressText');
   progBar.style.display = 'block'; progFill.style.width = '0%'; preview.textContent = 'Loading…';
-  showStatus(`Fetching ${needFetch.length} new, ${urlData.length - needFetch.length} cached…`, 'loading');
+  showStatus(t('status.fetchingMixed', { new: needFetch.length, cached: urlData.length - needFetch.length }), 'loading');
   let fetched = 0;
   for (let i = 0; i < urlData.length; i++) {
     const u = urlData[i]; if (u.fromCache) continue;
     Object.assign(u, await fetchWithCache(u.raw, { original: u.original, mode, forceText: u.overrideBinary === false, forceBinary: u.overrideBinary === true }));
-    fetched++; progFill.style.width = `${(fetched / needFetch.length) * 100}%`; progText.textContent = `Fetching ${fetched} / ${needFetch.length}…`;
+    fetched++; progFill.style.width = `${(fetched / needFetch.length) * 100}%`; progText.textContent = t('status.fetchProgress', { done: fetched, total: needFetch.length });
   }
   progBar.style.display = 'none'; progText.textContent = '';
   document.getElementById('urlListSection').style.display = 'block'; renderUrlList(); buildUrlMerge();
   const okc = urlData.filter(u => u.ok).length;
-  showStatus(`✅ ${okc}/${urlData.length} ready (${fetched} fetched, ${urlData.length - fetched} cached), ❌ ${urlData.length - okc} failed`, okc === urlData.length ? 'success' : 'error');
+  showStatus(t('status.merged', { ok: okc, fail: urlData.length - okc }), okc === urlData.length ? 'success' : 'error');
 };
 
 document.getElementById('retryFailedBtn').onclick = async () => { urlData.filter(u => !u.ok).forEach(u => fetchCache.delete(u.raw)); document.getElementById('mergeUrlsBtn').click(); };

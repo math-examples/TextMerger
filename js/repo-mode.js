@@ -29,11 +29,11 @@ function updateRepoCount() { document.getElementById('repoFileCount').textConten
 document.getElementById('loadRepoBtn').onclick = async () => {
   clearStatus();
   const input = document.getElementById('repoUrl').value.trim();
-  if (!input) return showStatus('Enter repo URL', 'error');
+  if (!input) return showStatus(t('status.enterRepoUrl'), 'error');
   const parsed = parseGitHubUrl(input);
-  if (!parsed) return showStatus('Invalid GitHub URL', 'error');
+  if (!parsed) return showStatus(t('status.invalidRepoUrl'), 'error');
   const { owner, repo, ref: refFromUrl, isCommit } = parsed;
-  showStatus('Loading…', 'loading');
+  showStatus(t('status.loading'), 'loading');
   try {
     const { ref, archiveRef } = await resolveArchiveRef(owner, repo, refFromUrl, isCommit);
     repoMeta = { owner, repo, ref, archiveRef };
@@ -51,7 +51,7 @@ document.getElementById('loadRepoBtn').onclick = async () => {
     document.getElementById('repoSortControls').style.display = 'flex';
     document.getElementById('mergeRepoRow').style.display = 'block';
     renderRepoList();
-    showStatus(`✅ ${repoFiles.length} files loaded (ref: ${ref})`, 'success');
+    showStatus(t('status.repoLoaded', { count: repoFiles.length, ref }), 'success');
   } catch (e) { showStatus('❌ ' + e.message, 'error'); }
 };
 
@@ -67,26 +67,26 @@ document.getElementById('selBin').onclick = () => { repoFiles.forEach(f => f.che
 
 document.getElementById('downloadZipBtn').onclick = async () => {
   const input = document.getElementById('repoUrl').value.trim();
-  if (!input) return showStatus('❌ Enter a repo URL first', 'error');
+  if (!input) return showStatus(t('status.zipEnterFirst'), 'error');
   if (repoMeta.owner && repoMeta.repo && repoMeta.archiveRef) {
     downloadUserRepo(repoMeta.owner, repoMeta.repo, repoMeta.archiveRef);
-    showStatus(`✅ Downloading zip for ref: ${repoMeta.ref}`, 'success');
+    showStatus(t('status.zipDownloading', { ref: repoMeta.ref }), 'success');
     return;
   }
   const parsed = parseGitHubUrl(input);
-  if (!parsed) return showStatus('❌ Invalid GitHub URL', 'error');
-  showStatus('🔍 Resolving ref…', 'loading');
+  if (!parsed) return showStatus(t('status.zipInvalid'), 'error');
+  showStatus(t('status.resolving'), 'loading');
   try {
     const { ref, archiveRef } = await resolveArchiveRef(parsed.owner, parsed.repo, parsed.ref, parsed.isCommit);
     clearStatus();
     downloadUserRepo(parsed.owner, parsed.repo, archiveRef);
-    showStatus(`✅ Downloading zip for ref: ${ref}`, 'success');
+    showStatus(t('status.zipDownloading', { ref }), 'success');
   } catch (e) { showStatus('❌ ' + e.message, 'error'); }
 };
 
 document.getElementById('mergeRepoBtn').onclick = async () => {
   const sel = repoFiles.filter(f => f.checked);
-  if (!sel.length) return showStatus('Select files', 'error');
+  if (!sel.length) return showStatus(t('status.selectFiles'), 'error');
   const mode = document.getElementById('repoBinaryMode').value;
   const sep = getSeparatorMode();
   preview.textContent = 'Loading…';
@@ -117,11 +117,11 @@ document.getElementById('mergeRepoBtn').onclick = async () => {
     preview.textContent = mergedText;
     document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
     generateLog(logEntries, `GitHub Repo: ${repoMeta.owner}/${repoMeta.repo}${repoMeta.ref ? ` (${repoMeta.ref})` : ''}`);
-    showStatus(`✅ All ${sel.length} files from cache, merged instantly`, 'success');
+    showStatus(t('status.allCached', { count: sel.length }), 'success');
     renderRepoList(); document.getElementById('mergeRepoBtn').dataset.merged = 'true'; return;
   }
   const progBar = document.getElementById('repoFetchProgress'), progFill = document.getElementById('repoFetchProgressFill'), progText = document.getElementById('repoFetchProgressText');
-  progBar.style.display = 'block'; progFill.style.width = '0%'; showStatus(`Fetching ${needFetch} files…`, 'loading');
+  progBar.style.display = 'block'; progFill.style.width = '0%'; showStatus(t('status.fetching', { count: needFetch }), 'loading');
   mergedText = ''; let ok = 0, fail = 0; const logEntries = []; let fetched = 0;
   for (let i = 0; i < sel.length; i++) {
     const f = sel[i];
@@ -136,13 +136,13 @@ document.getElementById('mergeRepoBtn').onclick = async () => {
       else mergedText += `[FAILED: ${e.message}]`;
       fail++; logEntries.push({ path: f.path, ok: false, size: f.size, error: e.message, isBinary: getDisplayBinary(f) });
     }
-    fetched++; progFill.style.width = `${(fetched / needFetch) * 100}%`; progText.textContent = `Fetching ${fetched} / ${needFetch} — ${f.path.split('/').pop()}`;
+    fetched++; progFill.style.width = `${(fetched / needFetch) * 100}%`; progText.textContent = t('status.fetchProgress', { done: fetched, total: needFetch });
   }
   progBar.style.display = 'none'; progText.textContent = '';
   preview.textContent = mergedText;
   document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
   generateLog(logEntries, `GitHub Repo: ${repoMeta.owner}/${repoMeta.repo}${repoMeta.ref ? ` (${repoMeta.ref})` : ''}`);
-  showStatus(`✅ ${ok} merged (${fetched} fetched, ${sel.length - fetched} cached), ❌ ${fail} failed`, fail ? 'error' : 'success');
+  showStatus(t('status.merged', { ok, fail }), fail ? 'error' : 'success');
   renderRepoList(); document.getElementById('mergeRepoBtn').dataset.merged = 'true';
 };
 

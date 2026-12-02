@@ -1,5 +1,5 @@
 /* ===== local-mode.js ===== */
-const dz = document.getElementById('dropZone'); let dc = 0;let lastZipName = '';
+const dz = document.getElementById('dropZone'); let dc = 0; let lastZipName = '';
 dz.ondragenter = e => { e.preventDefault(); dc++; dz.classList.add('dragover'); };
 dz.ondragover = e => e.preventDefault();
 dz.ondragleave = () => { dc--; if (!dc) dz.classList.remove('dragover'); };
@@ -16,11 +16,11 @@ async function handleLocalFiles(files) {
 }
 
 async function extractZipAndAdd(zipFile) {
-    if (document.getElementById('clearBeforeZip')?.checked) localFiles = [];
-    try {
+  if (document.getElementById('clearBeforeZip')?.checked) localFiles = [];
+  try {
     const JSZip = await loadJSZip();
     const pb = document.getElementById('zipExtractProgress'), pf = document.getElementById('zipExtractProgressFill');
-    pb.style.display = 'block'; pf.style.width = '10%'; showStatus(`📦 Extracting ${zipFile.name}…`, 'loading');
+    pb.style.display = 'block'; pf.style.width = '10%'; showStatus(t('status.extracting', { name: zipFile.name }), 'loading');
     lastZipName = zipFile.name;
     const zipBuf = await zipFile.arrayBuffer();
     pf.style.width = '30%';
@@ -42,8 +42,8 @@ async function extractZipAndAdd(zipFile) {
       } catch (_) { skipped++; }
       pf.style.width = `${30 + Math.round((i + 1) / entries.length * 65)}%`;
     }
-    pb.style.display = 'none'; showStatus(`✅ Zip extracted: ${added} added${skipped ? `, ${skipped} skipped` : ''}`, 'success');
-  } catch (e) { document.getElementById('zipExtractProgress').style.display = 'none'; showStatus('❌ Zip extraction failed: ' + e.message, 'error'); }
+    pb.style.display = 'none'; showStatus(t('status.zipExtracted', { added, skipped: skipped ? `, ${skipped} skipped` : '' }), 'success');
+  } catch (e) { document.getElementById('zipExtractProgress').style.display = 'none'; showStatus(t('status.zipFailed', { error: e.message }), 'error'); }
 }
 
 function renderLocal() {
@@ -81,6 +81,7 @@ document.getElementById('localSortBy').onchange = e => {
   sortFileList(localFiles, e.target.value, 'name');
   renderLocal();
 };
+
 document.getElementById('localSelAll').onclick = () => { localFiles.forEach(f => f.checked = true); renderLocal(); };
 document.getElementById('localSelNone').onclick = () => { localFiles.forEach(f => f.checked = false); renderLocal(); };
 document.getElementById('localSelText').onclick = () => { localFiles.forEach(f => f.checked = !getDisplayBinary(f)); renderLocal(); };
@@ -89,10 +90,10 @@ document.getElementById('localClearAll').onclick = () => { localFiles = []; rend
 
 document.getElementById('mergeLocalBtn').onclick = async () => {
   const sel = localFiles.filter(f => f.checked);
-  if (!sel.length) return showStatus('Select files', 'error');
+  if (!sel.length) return showStatus(t('status.selectFiles'), 'error');
   const mode = document.getElementById('localBinaryMode').value;
   const sep = getSeparatorMode();
-  preview.textContent = 'Reading…'; showStatus(`Reading ${sel.length}…`, 'loading');
+  preview.textContent = 'Reading…'; showStatus(t('status.reading', { count: sel.length }), 'loading');
   mergedText = ''; let ok = 0, fail = 0; const logEntries = [];
   for (const f of sel) {
     const displayBin = getDisplayBinary(f);
@@ -132,7 +133,7 @@ document.getElementById('mergeLocalBtn').onclick = async () => {
   preview.textContent = mergedText;
   document.getElementById('outputSize').textContent = fmtSize(new Blob([mergedText]).size);
   generateLog(logEntries, lastZipName ? `Local ZIP: ${lastZipName}` : 'Local Files');
-  showStatus(`✅ ${ok} merged, ❌ ${fail} failed`, fail ? 'error' : 'success');
+  showStatus(t('status.merged', { ok, fail }), fail ? 'error' : 'success');
   document.getElementById('mergeLocalBtn').dataset.merged = 'true';
 };
 

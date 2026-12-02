@@ -392,11 +392,11 @@ pre:hover {
   transform: none;
 }
 #localFileList:empty::before {
-  content: "No files yet — drag & drop or browse to add";
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-  text-align: center;
-  line-height: 1.5;
+content: var(--empty-text, "No files yet — drag & drop or browse to add");
+color: var(--text-secondary);
+font-size: 0.85rem;
+text-align: center;
+line-height: 1.5;
 }
 
 /* ===== Selected file row highlight ===== */
