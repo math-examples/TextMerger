@@ -1,4 +1,3 @@
-/* ===== url-mode.js ===== */
 function renderUrlList() {
   const el = document.getElementById('urlOrderList');
   const hasFailed = urlData.some(u => !u.ok);
