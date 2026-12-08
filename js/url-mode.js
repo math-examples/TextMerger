@@ -87,6 +87,34 @@ document.getElementById('mergeUrlsBtn').onclick = async () => {
   showStatus(t('status.merged', { ok: okc, fail: urlData.length - okc }), okc === urlData.length ? 'success' : 'error');
 };
 
-document.getElementById('retryFailedBtn').onclick = async () => { urlData.filter(u => !u.ok).forEach(u => fetchCache.delete(u.raw)); document.getElementById('mergeUrlsBtn').click(); };
+document.getElementById('retryFailedBtn').onclick = async () => {
+    clearStatus();
+    const mode = document.getElementById('urlBinaryMode').value;
+    const failed = urlData.filter(u => !u.ok);
+    if (!failed.length) return;
+    const progBar = document.getElementById('urlFetchProgress'), progFill = document.getElementById('urlFetchProgressFill'), progText = document.getElementById('urlFetchProgressText');
+    progBar.style.display = 'block'; progFill.style.width = '0%';
+    showStatus(t('status.fetching', { count: failed.length }), 'loading');
+    let fetched = 0;
+    for (let i = 0; i < urlData.length; i++) {
+        const u = urlData[i];
+        if (u.ok) continue;
+        fetchCache.delete(u.raw);
+        Object.assign(u, await fetchWithCache(u.raw, {
+            original: u.original,
+            mode,
+            forceText: u.overrideBinary === false,
+            forceBinary: u.overrideBinary === true
+        }));
+        fetched++;
+        progFill.style.width = `${(fetched / failed.length) * 100}%`;
+        progText.textContent = t('status.fetchProgress', { done: fetched, total: failed.length });
+    }
+    progBar.style.display = 'none'; progText.textContent = '';
+    renderUrlList();
+    buildUrlMerge();
+    const okc = urlData.filter(u => u.ok).length;
+    showStatus(t('status.merged', { ok: okc, fail: urlData.length - okc }), okc === urlData.length ? 'success' : 'error');
+};
 document.getElementById('remixUrlBtn').onclick = buildUrlMerge;
 document.getElementById('urlBinaryMode').onchange = () => { if (urlData.length) buildUrlMerge(); };
